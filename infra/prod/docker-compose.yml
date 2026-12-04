@@ -4,7 +4,7 @@ x-clickhouse-image: &clickhouse-image clickhouse/clickhouse-server:${CLICKHOUSE_
 
 services:
   traefik:
-    image: traefik:v3.7.17
+    image: traefik:v3.7.20
     command:
       - '--configfile=/traefik.yml'
       - '--certificatesresolvers.letsencrypt.acme.email=${TRAEFIK_EMAIL}'
