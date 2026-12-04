@@ -17,6 +17,25 @@ _CHAIN_CONFIG_OBJECT_PATTERNS = (
     re.compile(r"export const config\s*=\s*({.*});?", re.DOTALL),
 )
 
+# json5 rejects TS numeric separators (2_700_000). Strings and comments are matched
+# too, so they stay as is and a quote inside a comment can't open a string.
+_STRING_COMMENT_OR_SEPARATED_NUMBER = re.compile(
+    r"""
+      '(?:\\.|[^'\\\n])*'       # single-quoted string
+    | "(?:\\.|[^"\\\n])*"       # double-quoted string
+    | //[^\n]*                  # line comment
+    | /\*[\s\S]*?\*/            # block comment
+    | (?<![\w$])\d+(?:_\d+)+    # number with separators, not part of a name
+    """,
+    re.VERBOSE,
+)
+
+
+def _strip_numeric_separators(object_literal: str) -> str:
+    return _STRING_COMMENT_OR_SEPARATED_NUMBER.sub(
+        lambda m: m[0].replace("_", "") if m[0][0].isdigit() else m[0], object_literal
+    )
+
 
 def parse_ui_chain_configs(ts_source: str) -> Dict[str, Dict[str, Any]]:
     """Extract the chain config object literal from beefy-v2 config.ts."""
@@ -29,7 +48,7 @@ def parse_ui_chain_configs(ts_source: str) -> Dict[str, Dict[str, Any]]:
     if object_literal is None:
         raise ValueError("Could not find config object in TS file")
 
-    configs = json5.loads(object_literal)
+    configs = json5.loads(_strip_numeric_separators(object_literal))
     if not isinstance(configs, dict) or not configs:
         raise ValueError("Could not find config object in TS file")
     return configs

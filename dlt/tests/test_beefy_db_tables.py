@@ -17,6 +17,7 @@ def test_lookup_tables_cover_all_small_beefy_db_tables() -> None:
         "chains",
         "price_oracles",
         "vault_ids",
+        "chain_ids",
     }
 
 
