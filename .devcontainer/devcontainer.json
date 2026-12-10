@@ -1,0 +1,130 @@
+{
+  // Threat model: trusted human dev; full git write, real .env for local stack. Claude Code (the extension and the CLI)
+  // runs here too, with the same git access and gh on a read-only GH_TOKEN (./docker-compose.yml).
+  //
+  // Copying this folder to another project: nothing in it names this one (the name below and the Compose project's come
+  // from the repository's folder), and nothing in it is this checkout's (the home directory, caches and dependencies
+  // are Docker volumes). Each feature brings what it needs (volumes, environment, lifecycle commands, VS Code
+  // extensions): adding or dropping one is one entry below. Go through what's marked project-specific: the features
+  // (service-ports among them), forwardPorts, docker-compose.yml's environment and services. The package manager (pnpm,
+  // npm, yarn or bun) is detected (./features/js-dependencies); set the node feature's pnpmVersion to package.json's
+  // packageManager when it's pnpm, and the `p` alias to taste.
+  "name": "${localWorkspaceFolderBasename} (Dev)",
+  // Compose-based, like the other projects' setups, though nothing runs beside it: ClickHouse, Grafana and the rest
+  // stay the repository's own stack (`make infra start`, on the host), reached at localhost as from the host
+  // (./features/service-ports, see ./docker-compose.yml).
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "dev",
+  "runServices": ["dev"],
+  // Every version pinned in this folder (features, tools, extensions, the base image) is a release at least 7 days old
+  // when pinned: a compromised release is usually caught and pulled within days
+  "features": {
+    // node and npm for the Claude Code CLI (./features/claude-code): this repository is Python, uv-managed
+    "ghcr.io/devcontainers/features/node:2.1.2": {
+      "version": "26.14.0",
+      "pnpmVersion": "none",
+      "yarnVersion": "none"
+    },
+    // the image's home directory files (oh-my-zsh, .zshrc) into the mounted one (./docker-compose.yml) on each
+    // creation, never overwriting one there
+    "./features/home": {},
+    // project-specific from here to common-utils, then bun to playwright
+    // ssh for `make ch backup pull` (infra/dev/pull-prod-backup.sh)
+    "ghcr.io/rocker-org/devcontainer-features/apt-packages:1.0.2": {
+      "packages": "openssh-client"
+    },
+    // git 2.56.1 (2026-11-10: CVE-2026-111760, code execution on a recursive clone, + 5 others), built from source over
+    // the base image's own git, which the default `os-provided` keeps. Bump with each git security release
+    "ghcr.io/devcontainers/features/git:1.3.8": {
+      "version": "2.56.1"
+    },
+    // gh: PRs and CI runs (`gh pr checks`, `gh run view --log-failed`), authenticated by GH_TOKEN
+    // (./docker-compose.yml)
+    "ghcr.io/devcontainers/features/github-cli:1.1.3": {
+      "version": "2.106.0"
+    },
+    "ghcr.io/devcontainers/features/common-utils:2.7.2": {
+      "installZsh": true,
+      "installOhMyZsh": true,
+      "installOhMyZshConfig": true,
+      "configureZshAsDefaultShell": true
+    },
+    // uv: every project here (., dlt, dbt, api, mcp) is uv's, and uv installs the Python their requires-python asks for
+    // (3.12 or 3.13: Debian 12's 3.11 is too old)
+    "./features/uv": {
+      "version": "0.13.10"
+    },
+    // the mount points of docker-compose.yml's volumes over the workspace, writable by the remote user
+    "./features/volume-dirs": {
+      "paths": "/workspace/.venv,/workspace/dlt/.venv,/workspace/dbt/.venv,/workspace/api/.venv,/workspace/mcp/.venv"
+    },
+    // project-specific: the root .env points dlt, dbt and the API at the host's ClickHouse (localhost:28123 and
+    // localhost:29000, infra/dev/docker-compose.yml's ports); forwarded from the container's localhost to the host's
+    "./features/service-ports": {
+      "ports": "28123=host.docker.internal:28123,29000=host.docker.internal:29000"
+    },
+    "./features/shell-aliases": {
+      "aliases": ["ll='ls -lah'"]
+    },
+    // `claude` in any terminal and the VS Code extension, both pinned in the feature, in step. Local, not
+    // ghcr.io/anthropics/devcontainer-features/claude-code: that one installs the latest CLI and the latest extension
+    "./features/claude-code": {}
+  },
+  // the container's environment is in ./docker-compose.yml (`environment`), next to its mounts
+  // workspaceFolder must match the bind target in docker-compose.yml; the bind
+  // itself lives in compose (workspaceMount is ignored for Compose devcontainers).
+  "workspaceFolder": "/workspace",
+  // project-specific: forward the dev-server ports running inside the `dev` service. Spec-portable (works for the
+  // headless CLI too), unlike VS Code's implicit auto-forward.
+  "forwardPorts": [8080, 8090, 8081],
+  "portsAttributes": {
+    "8080": { "label": "api", "onAutoForward": "notify" },
+    "8090": { "label": "mcp", "onAutoForward": "notify" },
+    "8081": { "label": "dbt-docs", "onAutoForward": "notify" }
+  },
+  "initializeCommand": "bash .devcontainer/prepare-host.sh",
+  // project-specific: each uv project's environment, as `make setup` installs them, into its own .venv volume
+  // (./docker-compose.yml)
+  "postCreateCommand": "for project in . dlt dbt api mcp; do (cd \"${project}\" && uv sync --frozen --extra dev) || exit 1; done",
+  // the container's own mounts (workspace, home directory, host files) are in ./docker-compose.yml, paths relative to
+  // it, as only Compose can pick HOME, else USERPROFILE (${localEnv:…} can't nest); the features bring their own
+  "remoteUser": "node",
+  "updateRemoteUserUID": true,
+  "customizations": {
+    "vscode": {
+      // Installed into the container (each runs on the workspace side), from the Marketplace, nothing else: pick one
+      // from the store and it is any publisher's latest. Each pinned to a stable release at least 7 days old when
+      // pinned (a compromised release is usually caught and pulled within days), auto-update off (settings below)
+      "extensions": [
+        "ms-python.python@2026.10.0",
+        "ms-python.vscode-pylance@2026.4.1",
+        "ms-python.debugpy@2026.6.0",
+        "innoverio.vscode-dbt-power-user@0.72.1", // the repository's recommendations (.vscode/extensions.json)
+        "samuelcolvin.jinjahtml@0.21.0",
+        "tamasfe.even-better-toml@0.21.2",
+        "redhat.vscode-yaml@2.0.0",
+        "GitHub.vscode-pull-request-github@0.182.0",
+        // the node feature's own, unpinned ESLint (no JavaScript here)
+        "-dbaeumer.vscode-eslint"
+      ],
+      "settings": {
+        // forward any git alias config from the host to the container
+        // allows us to use git aliases, sign config and ssh key config from the host
+        "remote.containers.copyGitConfig": true,
+        "remote.containers.forwardSSHAgent": true,
+
+        // prevent extensions from updating automatically to prevent supply chain attacks
+        "extensions.autoCheckUpdates": false,
+        "extensions.autoUpdate": false,
+
+        // set default terminal profile to zsh
+        "terminal.integrated.defaultProfile.linux": "zsh",
+        "terminal.integrated.profiles.linux": {
+          "zsh": {
+            "path": "/bin/zsh"
+          }
+        }
+      }
+    }
+  }
+}

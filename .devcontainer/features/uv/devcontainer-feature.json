@@ -1,0 +1,20 @@
+{
+  "id": "uv",
+  "version": "1.0.0",
+  "name": "uv",
+  "description": "Install uv and uvx (Python's package and project manager, which also installs the Python each project asks for), a pinned release, checksum-verified",
+  "documentationURL": "https://docs.astral.sh/uv/",
+  "options": {
+    "version": {
+      "type": "string",
+      "default": "0.13.10",
+      "description": "uv release to install from GitHub"
+    }
+  },
+  "containerEnv": {
+    "UV_LINK_MODE": "copy"
+  },
+  "installsAfter": [
+    "ghcr.io/devcontainers/features/common-utils"
+  ]
+}

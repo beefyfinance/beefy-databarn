@@ -1,0 +1,13 @@
+{
+  "id": "volume-dirs",
+  "version": "1.0.0",
+  "name": "Volume mount points",
+  "description": "Create, writable by any user, the mount points of the named volumes docker-compose.yml puts over parts of the workspace (dependency folders apart from the host's, such as a Python .venv or a sub-project's node_modules)",
+  "options": {
+    "paths": {
+      "type": "string",
+      "default": "",
+      "description": "Comma-separated absolute paths: the targets of docker-compose.yml's named volumes"
+    }
+  }
+}
